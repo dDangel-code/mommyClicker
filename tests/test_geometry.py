@@ -18,7 +18,7 @@ def test_10x10_without_gaps_and_duplicates():
 def test_neighbours_in_snake_are_one_step_apart():
     grid = Grid((0, 0), (90, 90), cols=10, rows=10)
     points = grid.points()
-    for (x1, y1), (x2, y2) in zip(points, points[1:], strict=False):
+    for (x1, y1), (x2, y2) in zip(points, points[1:]):
         assert abs(x1 - x2) + abs(y1 - y2) == 10
 
 
