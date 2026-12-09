@@ -1,5 +1,7 @@
 """Чтение CHANGELOG.md: текст изменений одной версии."""
 
+from __future__ import annotations
+
 from pathlib import Path
 
 # Из исходников это корень app/, в собранном .exe — папка распаковки.

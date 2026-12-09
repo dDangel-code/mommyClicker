@@ -1,59 +1,49 @@
 """Точки будущих кликов поверх игры. Клики проходят сквозь окно, размер — только вокруг грядки."""
 
-from PySide6.QtCore import QRect, QRectF, Qt
-from PySide6.QtGui import QColor, QPainter, QPen
-from PySide6.QtWidgets import QWidget
+from __future__ import annotations
 
-from mommyclicker.core.geometry import Grid
-from mommyclicker.ui import theme
-from mommyclicker.ui.screens import screen_at_physical, to_logical
+import tkinter as tk
 
-MARGIN = 24  # запас вокруг крайних точек, физические пиксели
-DOT = 5
+from mommyclicker.ui import images, theme, win
+from mommyclicker.ui.theme import px
+
+MARGIN = 24
+DOT = 12
 
 
-class PointsOverlay(QWidget):
-    def __init__(self):
-        super().__init__(
-            None,
-            Qt.FramelessWindowHint
-            | Qt.WindowStaysOnTopHint
-            | Qt.Tool
-            | Qt.WindowTransparentForInput
-            | Qt.WindowDoesNotAcceptFocus,
+class PointsOverlay:
+    def __init__(self, master):
+        self.master = master
+        self.window = None
+
+    def show(self, grid) -> None:
+        self.hide()
+        points = grid.points()
+        xs = [x for x, _ in points]
+        ys = [y for _, y in points]
+        margin = px(MARGIN)
+        left, top = min(xs) - margin, min(ys) - margin
+        width, height = max(xs) + margin - left, max(ys) + margin - top
+
+        self.window = tk.Toplevel(self.master)
+        self.window.configure(bg=theme.KEY)
+        self.window.geometry(f"{width}x{height}+{left}+{top}")
+        win.make_floating(self.window, theme.KEY)
+        win.set_click_through(self.window, True)
+
+        canvas = tk.Canvas(self.window, bg=theme.KEY, highlightthickness=0)
+        canvas.pack(fill="both", expand=True)
+        line = px(3)
+        canvas.create_rectangle(
+            line, line, width - line, height - line, outline=theme.YELLOW, width=line
         )
-        self.setAttribute(Qt.WA_TranslucentBackground)
-        self.setAttribute(Qt.WA_ShowWithoutActivating)
-        self.points = []
-        self.origin = (0, 0)  # физический левый верхний угол окна
-        self.ratio = 1.0
+        # Одна картинка точки на все клетки — один элемент холста на точку.
+        size = px(DOT)
+        dot = images.dot(size, theme.YELLOW, theme.KEY, theme.BG, px(2))
+        for x, y in points:
+            canvas.create_image(x - left - size // 2, y - top - size // 2, image=dot, anchor="nw")
 
-    def set_grid(self, grid: Grid) -> None:
-        self.points = grid.points()
-        xs = [x for x, _ in self.points]
-        ys = [y for _, y in self.points]
-        left, top = min(xs) - MARGIN, min(ys) - MARGIN
-        right, bottom = max(xs) + MARGIN, max(ys) + MARGIN
-
-        screen = screen_at_physical(*grid.first)
-        self.ratio = screen.devicePixelRatio()
-        self.origin = (left, top)
-        self.setGeometry(QRect(to_logical(screen, left, top), to_logical(screen, right, bottom)))
-        self.update()
-
-    def paintEvent(self, event):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        # Рисуем в физических пикселях — так точки стоят ровно там, куда будет клик.
-        p.scale(1 / self.ratio, 1 / self.ratio)
-        ox, oy = self.origin
-
-        frame = QRectF(0, 0, self.width() * self.ratio, self.height() * self.ratio)
-        p.setPen(QPen(QColor(theme.YELLOW), 3, Qt.DashLine))
-        p.setBrush(Qt.NoBrush)
-        p.drawRoundedRect(frame.adjusted(2, 2, -2, -2), 10, 10)
-
-        p.setPen(QPen(QColor(theme.BG), 2))
-        p.setBrush(QColor(theme.YELLOW))
-        for x, y in self.points:
-            p.drawEllipse(QRectF(x - ox - DOT, y - oy - DOT, DOT * 2, DOT * 2))
+    def hide(self) -> None:
+        if self.window:
+            self.window.destroy()
+            self.window = None

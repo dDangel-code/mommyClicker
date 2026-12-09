@@ -1,14 +1,15 @@
 [tool.ruff]
 line-length = 100
-target-version = "py312"
+target-version = "py38"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
+# "#%02x%02x%02x" для цветов читается проще, чем format.
+ignore = ["UP031"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
 
 [tool.ruff.lint.per-file-ignores]
-# Текст стилей Qt читается легче одной строкой на правило.
-"mommyclicker/ui/theme.py" = ["E501"]
+"tools/make_images.py" = ["E501"]  # SVG-разметка

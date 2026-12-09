@@ -1,89 +1,98 @@
-"""Выбор грядки: затемнение экрана и два щелчка. Esc или правый клик — отмена."""
+"""Выбор грядки: монитор затемняется, игрок щёлкает по первой и последней клетке.
 
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QCursor, QGuiApplication, QPainter, QPen
-from PySide6.QtWidgets import QWidget
+Три окна: полупрозрачное затемнение, непрозрачная подсказка сверху и метка первой точки.
+Живут только на время выбора. Правый клик или Esc — отмена.
+"""
+
+from __future__ import annotations
+
+import tkinter as tk
 
 from mommyclicker.core import mouse
-from mommyclicker.ui import theme
+from mommyclicker.ui import images, theme, win
+from mommyclicker.ui.painter import Painter
+from mommyclicker.ui.theme import px
 
 PROMPTS = [
     "Щёлкните по центру первой клетки",
     "Теперь по центру последней клетки",
 ]
+DIM = 0.45
+MARK = 22
 
 
-class SelectOverlay(QWidget):
-    selected = Signal(tuple, tuple)  # первая и последняя клетка, физические пиксели
-    cancelled = Signal()
+class SelectOverlay:
+    def __init__(self, master, on_selected, on_cancel):
+        self.master = master
+        self.on_selected = on_selected
+        self.on_cancel = on_cancel
+        self.first = None
+        self.windows = []
 
-    def __init__(self):
-        super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
-        self.setAttribute(Qt.WA_TranslucentBackground)
-        self.setAttribute(Qt.WA_DeleteOnClose)
-        self.setCursor(Qt.CrossCursor)
-        self.first = None  # физические координаты первой клетки
-        self.first_local = None  # она же на этом окне, для рисования
-        self.finished = False
+        x, y = mouse.cursor_pos()
+        left, top, right, bottom = win.monitor_rect(x, y)
 
-        screen = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
-        self.setGeometry(screen.geometry())
+        self.dim = self._window(right - left, bottom - top, left, top, "#000000")
+        self.dim.attributes("-alpha", DIM)
+        dim_canvas = tk.Canvas(self.dim, bg="#000000", highlightthickness=0, cursor="crosshair")
+        dim_canvas.pack(fill="both", expand=True)
+        self._bind(dim_canvas)
 
-    def start(self) -> None:
-        self.show()
-        self.raise_()
-        self.activateWindow()
+        self.prompt_width = px(560)
+        self.prompt = self._window(
+            self.prompt_width, px(80), left + (right - left - self.prompt_width) // 2, top + px(48)
+        )
+        self.prompt_canvas = tk.Canvas(self.prompt, bg=theme.KEY, highlightthickness=0)
+        self.prompt_canvas.pack(fill="both", expand=True)
+        self._bind(self.prompt_canvas)
+        self._draw_prompt()
 
-    def cancel(self) -> None:
-        if not self.finished:
-            self.finished = True
-            self.cancelled.emit()
-            self.close()
+    def _window(self, w, h, x, y, color=theme.KEY) -> tk.Toplevel:
+        window = tk.Toplevel(self.master)
+        window.configure(bg=color)
+        window.geometry(f"{w}x{h}+{x}+{y}")
+        win.make_floating(window, theme.KEY if color == theme.KEY else "")
+        self.windows.append(window)
+        return window
 
-    def mousePressEvent(self, event):
-        if event.button() == Qt.RightButton:
-            self.cancel()
-            return
-        if event.button() != Qt.LeftButton or self.finished:
-            return
-        # Точку берём у Windows: она сразу в физических пикселях, без пересчёта.
+    def _bind(self, widget) -> None:
+        widget.bind("<ButtonPress-1>", self._click)
+        widget.bind("<ButtonPress-3>", lambda e: self.cancel())
+
+    def _draw_prompt(self) -> None:
+        canvas = self.prompt_canvas
+        canvas.delete("all")
+        p = Painter(canvas)
+        w = self.prompt_width / theme.scale
+        p.rrect(0, 0, w, 80, 18, theme.BG, theme.KEY)
+        p.text(w / 2, 30, PROMPTS[0 if self.first is None else 1], 26, 800, theme.YELLOW, "center")
+        p.text(w / 2, 62, "Правый клик или Esc — отмена", 15, 600, theme.MUTED, "center")
+
+    def _click(self, event) -> None:
+        # Точку берём у Windows: она сразу в физических пикселях экрана.
         point = mouse.cursor_pos()
         if self.first is None:
             self.first = point
-            self.first_local = event.position()
-            self.update()
+            self._show_mark(point)
+            self._draw_prompt()
         else:
-            self.finished = True
-            self.selected.emit(self.first, point)
             self.close()
+            self.on_selected(self.first, point)
 
-    def keyPressEvent(self, event):
-        if event.key() == Qt.Key_Escape:
-            self.cancel()
+    def _show_mark(self, point) -> None:
+        size = px(MARK)
+        mark = self._window(size, size, point[0] - size // 2, point[1] - size // 2)
+        canvas = tk.Canvas(mark, bg=theme.KEY, highlightthickness=0, cursor="crosshair")
+        canvas.pack(fill="both", expand=True)
+        image = images.dot(size, theme.YELLOW, theme.KEY, theme.BG, px(3))
+        canvas.create_image(0, 0, image=image, anchor="nw")
+        self._bind(canvas)
 
-    def paintEvent(self, event):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        p.fillRect(self.rect(), QColor(0, 0, 0, 110))
+    def cancel(self) -> None:
+        self.close()
+        self.on_cancel()
 
-        if self.first_local is not None:
-            self._draw_point(p, self.first_local)
-
-        # Крупная подсказка сверху по центру.
-        text = PROMPTS[0 if self.first is None else 1]
-        p.setFont(theme.font(28, 800))
-        width = p.fontMetrics().horizontalAdvance(text) + 64
-        box = QRectF((self.width() - width) / 2, 48, width, 72)
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor(theme.BG))
-        p.drawRoundedRect(box, 18, 18)
-        p.setPen(QColor(theme.YELLOW))
-        p.drawText(box.adjusted(0, 0, 0, -22), Qt.AlignCenter, text)
-        p.setFont(theme.font(16, 600))
-        p.setPen(QColor(theme.MUTED))
-        p.drawText(box.adjusted(0, 40, 0, 0), Qt.AlignHCenter, "Esc или правый клик — отмена")
-
-    def _draw_point(self, p: QPainter, at: QPointF) -> None:
-        p.setPen(QPen(QColor(theme.BG), 3))
-        p.setBrush(QColor(theme.YELLOW))
-        p.drawEllipse(at, 9, 9)
+    def close(self) -> None:
+        for window in self.windows:
+            window.destroy()
+        self.windows = []

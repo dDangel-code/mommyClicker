@@ -1,5 +1,7 @@
 """Обход точек в отдельном потоке. Окно само читает состояние раз в 100 мс."""
 
+from __future__ import annotations
+
 import logging
 import random
 import threading

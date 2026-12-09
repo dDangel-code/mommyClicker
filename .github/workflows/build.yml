@@ -1,6 +1,6 @@
-# Сборка mommyClicker.exe на Windows при каждом push.
-# Готовый файл лежит в разделе Actions → запуск → Artifacts.
-# Тег вида v0.1.0 дополнительно создаёт релиз с .exe и текстом из CHANGELOG.md.
+# Сборка двух .exe на каждый push: для Windows 10–11 (64 бита) и для Windows 7–8.1 (32 бита).
+# Готовые файлы — в разделе Actions → запуск → Artifacts.
+# Тег вида v0.1.0 дополнительно создаёт релиз с обоими .exe и текстом из CHANGELOG.md.
 name: Сборка
 
 on:
@@ -14,15 +14,27 @@ permissions:
 
 jobs:
   build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: win10-11
+            python: "3.12"
+            arch: x64
+          - name: win7-8
+            python: "3.8" # последний Python для Windows 7
+            arch: x86 # 32 бита — запускается и на 64-битных системах
     runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: requirements-dev.txt
+          python-version: ${{ matrix.python }}
+          architecture: ${{ matrix.arch }}
 
       - name: Зависимости
         run: pip install -r requirements-dev.txt
@@ -31,48 +43,78 @@ jobs:
         run: |
           ruff check .
           pytest
+          python -c "import mommyclicker.ui.main_window"
 
       - name: Версия
         id: version
-        shell: bash
         run: echo "version=$(python -c 'import mommyclicker; print(mommyclicker.__version__)')" >> "$GITHUB_OUTPUT"
+
+      - name: Библиотеки Windows для Windows 7
+        if: matrix.name == 'win7-8'
+        shell: pwsh
+        run: |
+          # На Windows 7 без обновлений нет UCRT — кладём его прямо в .exe.
+          $dir = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\Redist" -Recurse -Directory -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match 'ucrt\\DLLs\\x86$' } | Select-Object -Last 1
+          if ($dir) {
+            New-Item -ItemType Directory ucrt | Out-Null
+            Copy-Item "$($dir.FullName)\*.dll" ucrt\
+            "PYI_EXTRA=--add-binary=ucrt/*.dll;." >> $env:GITHUB_ENV
+          } else {
+            echo "::warning::UCRT не найден: на Windows 7 без обновлений программа может не запуститься"
+          }
 
       - name: Сборка .exe
         run: >
           pyinstaller --noconfirm --onefile --windowed
-          --name mommyClicker
+          --name mommyClicker-${{ matrix.name }}
           --icon mommyclicker/assets/logo.ico
           --add-data "mommyclicker/assets;mommyclicker/assets"
           --add-data "CHANGELOG.md;."
-          --hidden-import pynput.keyboard._win32
-          --hidden-import pynput.mouse._win32
+          ${PYI_EXTRA:+"$PYI_EXTRA"}
           run.py
 
       - name: Размер файла
-        run: "'{0:N1} МБ' -f ((Get-Item dist/mommyClicker.exe).Length / 1MB)"
+        run: ls -l dist/
 
       - uses: actions/upload-artifact@v4
         with:
-          name: mommyClicker-${{ steps.version.outputs.version }}
-          path: dist/mommyClicker.exe
+          name: mommyClicker-${{ matrix.name }}-${{ steps.version.outputs.version }}
+          path: dist/mommyClicker-${{ matrix.name }}.exe
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
 
       - name: Текст релиза
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: bash
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
         run: |
+          VERSION=$(python3 -c 'import mommyclicker; print(mommyclicker.__version__)')
           if [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
             echo "Тег $GITHUB_REF_NAME не совпадает с версией $VERSION в mommyclicker/__init__.py"
             exit 1
           fi
-          python -c "import os; from mommyclicker.changelog import notes; open('release_notes.md', 'w', encoding='utf-8').write(notes(os.environ['VERSION']))"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          python3 -c "import os; from mommyclicker.changelog import notes; open('release_notes.md', 'w', encoding='utf-8').write(notes(os.environ['VERSION']))"
           test -s release_notes.md
+          cat >> release_notes.md <<'EOF'
+
+          ### Какой файл скачать
+
+          - **mommyClicker-win10-11.exe** — для Windows 10 и 11.
+          - **mommyClicker-win7-8.exe** — для Windows 7, 8 и 8.1, а также для любой 32-битной Windows.
+          EOF
 
       - name: Релиз
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          name: mommyClicker ${{ steps.version.outputs.version }}
+          name: mommyClicker ${{ env.VERSION }}
           body_path: release_notes.md
-          files: dist/mommyClicker.exe
+          files: dist/*.exe

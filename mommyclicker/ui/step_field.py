@@ -1,49 +1,75 @@
 """Шаг 1: выбор грядки."""
 
-from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QLabel
+from __future__ import annotations
 
-from mommyclicker.ui import theme
-from mommyclicker.ui.buttons import KeyButton
-from mommyclicker.ui.step_card import StepCard
+from mommyclicker.ui import buttons, card, theme
+from mommyclicker.ui.theme import CARD
 
-HINT = (
-    "Уменьшите масштаб игры до самого мелкого. Потом щёлкните по "
-    f"<b style='color:{theme.TEXT}'>первой</b> и <b style='color:{theme.TEXT}'>последней</b>"
-    " клетке поля."
-)
 TIP = "Щёлкнуть по центру первой и последней клетки"
 
 
-class FieldStep(StepCard):
-    select_clicked = Signal()
+def draw(view, y, grid, on_select, fade=1.0, enabled=True) -> float:
+    """Возвращает высоту карточки."""
+    p = view.p
+    if grid:
+        h = 68
+        card.draw(view, y, h, "done", 1, "Грядка", f"выбрано {grid.cols} × {grid.rows}", 44, fade)
+        buttons.outline(
+            view,
+            "again",
+            card.X + card.W - card.PAD,
+            y + 12,
+            "Заново",
+            "F9",
+            theme.mix(CARD, theme.BG, fade),
+            on_select,
+            tip=TIP,
+            fade=fade,
+            enabled=enabled,
+        )
+        return h
 
-    def __init__(self, parent=None):
-        super().__init__(1, "Выберите грядку", parent)
+    left = card.X + card.PAD
+    width = card.W - 2 * card.PAD
+    hint = [
+        ("Уменьшите масштаб игры до самого мелкого. Потом щёлкните по", 14, 500, theme.MUTED),
+        ("первой", 14, 700, theme.TEXT),
+        ("и", 14, 500, theme.MUTED),
+        ("последней", 14, 700, theme.TEXT),
+        ("клетке поля.", 14, 500, theme.MUTED),
+    ]
+    # Сначала меряем подсказку, чтобы знать высоту карточки, потом рисуем по порядку.
+    hint_h = _hint_height(p, hint, width)
+    h = card.PAD + 30 + 8 + hint_h + 8 + 52 + 4 + card.PAD
+    card.draw(view, y, h, "active", 1, "Выберите грядку")
+    p.rich(left, y + 50, width, hint, 19)
+    buttons.big(
+        view,
+        "select",
+        left,
+        y + 58 + hint_h,
+        width,
+        52,
+        "Выбрать грядку",
+        18,
+        "yellow",
+        CARD,
+        on_select,
+        r=14,
+        lip=4,
+        key="F9",
+        tip=TIP,
+    )
+    return h
 
-        hint = QLabel(HINT)
-        hint.setProperty("role", "hint")
-        hint.setWordWrap(True)
 
-        select = KeyButton("Выбрать грядку", "select", 52, 18, key="F9")
-        select.setToolTip(TIP)
-        select.clicked.connect(self.select_clicked)
-
-        self.body_layout.addWidget(hint)
-        self.body_layout.addWidget(select)
-
-        self.again = KeyButton("Заново", "outline", 44, 15, key="F9", weight=700)
-        self.again.setToolTip(TIP)
-        self.again.clicked.connect(self.select_clicked)
-        self.head.addWidget(self.again)
-
-    def show_empty(self) -> None:
-        self.title_label.setText("Выберите грядку")
-        self.set_state("active")
-        self.again.hide()
-
-    def show_chosen(self, cols: int, rows: int) -> None:
-        self.title_label.setText("Грядка")
-        self.set_state("done", f"выбрано {cols} × {rows}")
-        self.body.hide()
-        self.again.show()
+def _hint_height(p, runs, width) -> float:
+    lines, x = 1, 0.0
+    for text, size, weight, _ in runs:
+        space = p.measure(" ", size, weight)
+        for word in text.split():
+            w = p.measure(word, size, weight)
+            if x + w > width and x > 0:
+                lines, x = lines + 1, 0.0
+            x += w + space
+    return lines * 19

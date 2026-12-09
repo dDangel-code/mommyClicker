@@ -1,5 +1,7 @@
 """Клики мышью через WinAPI SendInput. Координаты в физических пикселях экрана."""
 
+from __future__ import annotations
+
 import ctypes
 import time
 from ctypes import wintypes

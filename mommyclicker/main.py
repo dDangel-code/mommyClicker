@@ -1,15 +1,14 @@
-"""Запуск программы: журнал, шрифты, стиль, окно и горячие клавиши."""
+"""Запуск программы: масштаб экрана, журнал, шрифты и главное окно."""
+
+from __future__ import annotations
 
 import logging
 import sys
-
-from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QApplication
+import tkinter as tk
 
 from mommyclicker import __version__
-from mommyclicker.core import hotkeys
-from mommyclicker.paths import ASSETS, setup_logging
-from mommyclicker.ui import theme
+from mommyclicker.paths import ASSETS, load_settings, setup_logging
+from mommyclicker.ui import theme, win
 from mommyclicker.ui.main_window import MainWindow
 
 
@@ -18,19 +17,19 @@ def log_crash(*exc_info) -> None:
 
 
 def main() -> None:
+    win.enable_dpi_awareness()  # до создания окон
     setup_logging()
     sys.excepthook = log_crash
-    logging.info("Запуск, версия %s", __version__)
+    theme.scale = win.screen_scale()
+    logging.info("Запуск, версия %s, масштаб %s", __version__, theme.scale)
 
-    app = QApplication(sys.argv)
-    app.setWindowIcon(QIcon(str(ASSETS / "logo.ico")))
-    theme.load_fonts()
-    app.setFont(theme.font(14, 500))
-    app.setStyleSheet(theme.stylesheet())
+    win.load_fonts(sorted((ASSETS / "fonts").glob("*.ttf")))
+    root = tk.Tk()
+    root.withdraw()
+    root.report_callback_exception = log_crash
+    root.iconbitmap(default=str(ASSETS / "logo.ico"))
 
-    window = MainWindow()
-    window.show()
+    window = MainWindow(root, load_settings())
+    root.deiconify()
     window.show_startup_messages()
-    hotkeys.listen(window.key_pressed.emit)
-
-    sys.exit(app.exec())
+    root.mainloop()
