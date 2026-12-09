@@ -14,11 +14,11 @@ def draw(view, y, grid, on_select, fade=1.0, enabled=True) -> float:
     if grid:
         h = 68
         card.draw(view, y, h, "done", 1, "Грядка", f"выбрано {grid.cols} × {grid.rows}", 44, fade)
-        buttons.outline(
+        buttons.with_key(
             view,
             "again",
             card.X + card.W - card.PAD,
-            y + 12,
+            y + 14,
             "Заново",
             "F9",
             theme.mix(CARD, theme.BG, fade),
@@ -33,14 +33,14 @@ def draw(view, y, grid, on_select, fade=1.0, enabled=True) -> float:
     width = card.W - 2 * card.PAD
     hint = [
         ("Уменьшите масштаб игры до самого мелкого. Потом щёлкните по", 14, 500, theme.MUTED),
-        ("первой", 14, 700, theme.TEXT),
+        ("первой", 14, 600, theme.TEXT),
         ("и", 14, 500, theme.MUTED),
-        ("последней", 14, 700, theme.TEXT),
+        ("последней", 14, 600, theme.TEXT),
         ("клетке поля.", 14, 500, theme.MUTED),
     ]
     # Сначала меряем подсказку, чтобы знать высоту карточки, потом рисуем по порядку.
     hint_h = _hint_height(p, hint, width)
-    h = card.PAD + 30 + 8 + hint_h + 8 + 52 + 4 + card.PAD
+    h = card.PAD + 30 + 8 + hint_h + 8 + 44 + card.PAD
     card.draw(view, y, h, "active", 1, "Выберите грядку")
     p.rich(left, y + 50, width, hint, 19)
     buttons.big(
@@ -49,14 +49,12 @@ def draw(view, y, grid, on_select, fade=1.0, enabled=True) -> float:
         left,
         y + 58 + hint_h,
         width,
-        52,
+        44,
         "Выбрать грядку",
-        18,
+        16,
         "yellow",
         CARD,
         on_select,
-        r=14,
-        lip=4,
         key="F9",
         tip=TIP,
     )

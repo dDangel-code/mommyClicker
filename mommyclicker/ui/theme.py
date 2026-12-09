@@ -7,30 +7,32 @@ from tkinter import font as tkfont
 # Этим цветом залито всё вне скруглений окна — Windows делает его прозрачным.
 KEY = "#010203"
 
-BG = "#2B2014"
-CARD = "#3A2C1C"
-CARD_SHADOW = "#221910"
-BORDER = "#4A3824"
-TEXT = "#FFF3DE"
-MUTED = "#D9C7A8"
-DISABLED_TEXT = "#B9A784"
+BG = "#151922"
+CARD = "#1F2531"
+RAISED = "#2A3140"  # выбранное, наведение, дорожка прогресса
+LINE = "#2E3440"  # тонкие рамки 1 px
+LINE_STRONG = "#3D4352"
+TEXT = "#F3F5FA"
+MUTED = "#B9C2D6"  # подсказки и подписи
+FAINT = "#6E7891"  # ждущие шаги, неактивная кнопка
 YELLOW = "#FFC93C"
 YELLOW_HOVER = "#FFD566"
-YELLOW_SHADOW = "#C99A1E"
+INK = "#2A1E0C"  # текст на жёлтом и плашка клавиши
+KEYCAP = "#FFE3A0"  # буквы на плашке клавиши
 GREEN = "#8FD16B"
-GREEN_DARK = "#1F2A14"
+GREEN_DARK = "#1F3A14"
 RED = "#E8483B"
 RED_HOVER = "#F0605A"
-RED_SHADOW = "#B5322A"
 WHITE = "#FFFFFF"
-SUN = "#FFD38A"
+CREAM = "#FFF3DE"  # «mommy» и кнопки шапки
+SUN = "#FFD38A"  # «CLICKER»
 
 WIDTH = 340
-HEIGHT = 640
+HEIGHT = 680
 STRIP_HEIGHT = 84
-HEADER_HEIGHT = 64
-RADIUS = 22
-STRIP_RADIUS = 20
+HEADER_HEIGHT = 112
+RADIUS = 16
+STRIP_RADIUS = 16
 STEPS_FADE = 0.4  # яркость шагов во время сбора
 
 # Имена начертаний Rubik так, как их видит Windows.

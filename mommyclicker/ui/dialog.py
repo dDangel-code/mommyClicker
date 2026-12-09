@@ -56,7 +56,7 @@ class Dialog(CanvasView):
         for kind, text in self.paragraphs:
             if kind == "h":
                 y += 6
-                y += p.rich(PAD, y, width, [(text, 16, 700, theme.YELLOW)], LINE) + 4
+                y += p.rich(PAD, y, width, [(text, 16, 600, theme.YELLOW)], LINE) + 4
             elif kind == "li":
                 p.text(PAD + 2, y + LINE / 2, "•", 16, 700, theme.YELLOW)
                 y += p.rich(PAD + 18, y, width - 18, [(text, 16, 500, theme.TEXT)], LINE) + 4
@@ -73,16 +73,14 @@ class Dialog(CanvasView):
                 PAD + i * (w + gap),
                 y,
                 w,
-                50,
+                44,
                 label,
-                17,
+                16,
                 style,
                 BG,
                 lambda a=answer: self._choose(a),
-                r=14,
-                lip=4,
             )
-        return y + 50 + 4 + PAD
+        return y + 44 + PAD
 
     def _choose(self, answer) -> None:
         self.result = answer

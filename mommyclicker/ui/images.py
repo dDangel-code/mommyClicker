@@ -116,27 +116,6 @@ def corner(r: int, where: str, fill: str, bg: str, border: str = "", bw: int = 0
     return cached(("corner", r, where, fill, bg, border, bw), make)
 
 
-def lip_corner(r: int, lip: int, right: bool, face: str, shadow: str, bg: str):
-    """Нижний угол кнопки с гранью: кнопка и её тень, сдвинутая вниз на lip.
-
-    Считаем обе фигуры вместе, чтобы грань шла ровной полосой по скруглению.
-    """
-
-    def make():
-        cx = 0 if right else r
-        return render(
-            r,
-            r + lip,
-            bg,
-            [
-                (shadow, lambda x, y: math.hypot(x - cx, max(y - lip, 0.0)) - r),
-                (face, lambda x, y: math.hypot(x - cx, max(y, 0.0)) - r),
-            ],
-        )
-
-    return cached(("lip", r, lip, right, face, shadow, bg), make)
-
-
 def dot(d: int, fill: str, bg: str, border: str = "", bw: int = 0):
     """Круг диаметром d (номер шага, точка клика)."""
 

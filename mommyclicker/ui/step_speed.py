@@ -35,7 +35,7 @@ def draw(view, y, is_open, pause_ms, clicks, on_pause, on_clicks, fade=1.0, enab
             preset_name(pause_ms),
             14,
             500,
-            theme.mix(theme.MUTED, theme.BG, 0.5),
+            theme.FAINT,
             anchor="e",
         )
         return 54
@@ -63,8 +63,8 @@ def draw(view, y, is_open, pause_ms, clicks, on_pause, on_clicks, fade=1.0, enab
             enabled=enabled,
         )
 
-    p.text(left, y + 118, "Пауза между", 14, 600, text)
-    p.text(left, y + 135, "кликами", 14, 600, text)
+    p.text(left, y + 118, "Пауза между", 14, 500, text)
+    p.text(left, y + 135, "кликами", 14, 500, text)
     buttons.flat(
         view,
         "minus",
@@ -80,7 +80,7 @@ def draw(view, y, is_open, pause_ms, clicks, on_pause, on_clicks, fade=1.0, enab
         fade=fade,
         enabled=enabled,
     )
-    p.text(left + 211, y + 126, f"{pause_ms} мс", 18, 800, text, anchor="center")
+    p.text(left + 211, y + 126, f"{pause_ms} мс", 16, 600, text, anchor="center")
     buttons.flat(
         view,
         "plus",
@@ -97,7 +97,7 @@ def draw(view, y, is_open, pause_ms, clicks, on_pause, on_clicks, fade=1.0, enab
         enabled=enabled,
     )
 
-    p.text(left, y + 174, "Нажимать", 14, 600, text)
+    p.text(left, y + 174, "Нажимать", 14, 500, text)
     buttons.flat(
         view,
         "once",

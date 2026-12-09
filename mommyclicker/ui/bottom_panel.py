@@ -11,8 +11,11 @@ RUN_HINT = "Срочно: Esc или мышку в левый верхний у�
 AGAIN_HINT = "F8 — ещё раз эту же грядку"
 
 X, W = 14, 312
-STATUS_Y = 503
-BUTTONS_Y = 543
+TOP = 536  # линия над нижним блоком
+STATUS_Y = 556
+TRACK_Y = 572
+BUTTONS_Y = 594
+HINT_Y = 664
 
 
 class Info:
@@ -41,24 +44,25 @@ class Info:
 
 
 def _status(p, before: str, number, after: str) -> None:
-    x = X + p.text(X, STATUS_Y, before, 15, 600, theme.TEXT)
-    x += p.text(x, STATUS_Y - 2, str(number), 22, 800, theme.YELLOW)
-    p.text(x + 4, STATUS_Y, after, 15, 600, theme.TEXT)
+    x = X + p.text(X, STATUS_Y, before, 14, 500, theme.TEXT)
+    x += p.text(x, STATUS_Y - 2, str(number), 22, 700, theme.YELLOW)
+    p.text(x + 4, STATUS_Y, after, 14, 500, theme.TEXT)
 
 
 def _progress(p, done: int, total: int) -> None:
-    p.rrect(X, 521, W, 14, 7, theme.CARD, BG)
+    p.rrect(X, TRACK_Y, W, 10, 5, theme.RAISED, BG)
     if done and total:
-        p.rrect(X, 521, max(14, W * done / total), 14, 7, theme.GREEN, theme.CARD)
+        p.rrect(X, TRACK_Y, max(10, W * done / total), 10, 5, theme.GREEN, theme.RAISED)
 
 
 def draw(view, info: Info, on_start, on_pause, on_stop, on_new_field) -> None:
     p = view.p
     mode = info.mode
     hint = KEYS_HINT
+    p.rect(1, TOP, theme.WIDTH - 2, 1, theme.LINE)
 
     if mode == "empty":
-        p.text(X, STATUS_Y, "Сначала выберите грядку", 15, 600, theme.MUTED)
+        p.text(X, STATUS_Y, "Сначала выберите грядку", 14, 500, theme.MUTED)
         _progress(p, 0, 0)
         buttons.big(
             view,
@@ -66,9 +70,9 @@ def draw(view, info: Info, on_start, on_pause, on_stop, on_new_field) -> None:
             X,
             BUTTONS_Y,
             W,
-            60,
+            52,
             "Начать сбор",
-            20,
+            17,
             "yellow",
             BG,
             on_start,
@@ -78,7 +82,7 @@ def draw(view, info: Info, on_start, on_pause, on_stop, on_new_field) -> None:
 
     elif mode == "ready":
         _status(p, "Готово к сбору: ", info.count, plural(info.count, "клетка", "клетки", "клеток"))
-        p.text(X + W, STATUS_Y + 2, f"≈ {duration(info.seconds)}", 13, 600, theme.MUTED, "e")
+        p.text(X + W, STATUS_Y + 2, f"≈ {duration(info.seconds)}", 13, 500, theme.MUTED, "e")
         _progress(p, 0, 0)
         buttons.big(
             view,
@@ -86,9 +90,9 @@ def draw(view, info: Info, on_start, on_pause, on_stop, on_new_field) -> None:
             X,
             BUTTONS_Y,
             W,
-            60,
+            52,
             "Начать сбор",
-            20,
+            17,
             "yellow",
             BG,
             on_start,
@@ -104,7 +108,7 @@ def draw(view, info: Info, on_start, on_pause, on_stop, on_new_field) -> None:
         else:
             _status(p, "Собрано ", info.done, f"из {info.total}")
             eta = "на паузе" if info.paused else f"осталось ≈ {duration(info.seconds)}"
-        p.text(X + W, STATUS_Y + 2, eta, 13, 600, theme.MUTED, "e")
+        p.text(X + W, STATUS_Y + 2, eta, 13, 500, theme.MUTED, "e")
         _progress(p, info.done, info.total)
         label, icon = ("Дальше", "play") if info.paused else ("Пауза", "pause")
         buttons.big(
@@ -113,9 +117,9 @@ def draw(view, info: Info, on_start, on_pause, on_stop, on_new_field) -> None:
             X,
             BUTTONS_Y,
             151,
-            60,
+            52,
             label,
-            18,
+            16,
             "yellow",
             BG,
             on_pause,
@@ -129,9 +133,9 @@ def draw(view, info: Info, on_start, on_pause, on_stop, on_new_field) -> None:
             X + 161,
             BUTTONS_Y,
             151,
-            60,
+            52,
             "Стоп",
-            18,
+            16,
             "red",
             BG,
             on_stop,
@@ -143,7 +147,7 @@ def draw(view, info: Info, on_start, on_pause, on_stop, on_new_field) -> None:
 
     else:  # finished
         _status(p, "Собрано ", info.done, f"из {info.total}")
-        p.text(X + W, STATUS_Y + 2, info.reason, 13, 600, theme.MUTED, "e")
+        p.text(X + W, STATUS_Y + 2, info.reason or "готово", 13, 500, theme.MUTED, "e")
         _progress(p, info.done, info.total)
         buttons.big(
             view,
@@ -151,9 +155,9 @@ def draw(view, info: Info, on_start, on_pause, on_stop, on_new_field) -> None:
             X,
             BUTTONS_Y,
             W,
-            60,
+            52,
             "Новая грядка",
-            20,
+            17,
             "yellow",
             BG,
             on_new_field,
@@ -162,4 +166,4 @@ def draw(view, info: Info, on_start, on_pause, on_stop, on_new_field) -> None:
         )
         hint = AGAIN_HINT
 
-    p.text(X + W / 2, 621, hint, 13, 600, theme.MUTED, "center")
+    p.text(X + W / 2, HINT_Y, hint, 13, 500, theme.MUTED, "center")

@@ -24,6 +24,7 @@ from mommyclicker.ui import (
     win,
 )
 from mommyclicker.ui.bottom_panel import Info
+from mommyclicker.ui.mini_grid import MiniGrid
 from mommyclicker.ui.points_overlay import PointsOverlay
 from mommyclicker.ui.select_overlay import SelectOverlay
 from mommyclicker.ui.theme import px
@@ -66,6 +67,7 @@ class MainWindow(CanvasView):
         self.engine = Engine()
         self.keys = KeyWatcher()
         self.points_overlay = PointsOverlay(root)
+        self.mini = MiniGrid()
         self.grid = None
         self.selecting = None  # окна выбора грядки, пока они открыты
         self.modal = False  # открыто окно сообщения — клавиши не трогаем
@@ -137,7 +139,7 @@ class MainWindow(CanvasView):
             theme.RADIUS,
             theme.BG,
             theme.KEY,
-            border=theme.BORDER,
+            border=theme.LINE,
             bw=1,
         )
         header.draw(self, self.show_help, lambda: self.set_collapsed(True), self.quit)
@@ -145,13 +147,15 @@ class MainWindow(CanvasView):
         busy = self.engine.busy
         fade = theme.STEPS_FADE if busy else 1.0
         enabled = not busy
-        y = 74
+        y = theme.HEADER_HEIGHT + 12
         y += step_field.draw(self, y, self.grid, self.select_field, fade, enabled) + 8
         y += (
             step_points.draw(
                 self,
                 y,
                 self.grid,
+                self.mini,
+                self.engine.done if (busy or self.show_result) else 0,
                 lambda: self.change_density(-1),
                 lambda: self.change_density(+1),
                 fade,
@@ -307,6 +311,7 @@ class MainWindow(CanvasView):
         if self.engine.busy:
             if self.bottom_info().key() != self.last_bottom:
                 self.render_bottom()
+                self.mini.update(self.engine.done)
             self.root.after(TICK_MS, self.tick)
         elif self.was_busy:
             self.on_finished()

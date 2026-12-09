@@ -27,7 +27,7 @@ class Painter:
         """Скруглённый прямоугольник, по желанию с рамкой bw внутрь."""
         x1, y1, x2, y2 = px(x), px(y), px(x + w), px(y + h)
         r = min(px(r), (x2 - x1) // 2, (y2 - y1) // 2)
-        b = px(bw) if border else 0
+        b = max(1, px(bw)) if border else 0
         outer = border or fill
         self._rect(x1 + r, y1, x2 - r, y2, outer)
         self._rect(x1, y1 + r, x2, y2 - r, outer)
@@ -42,21 +42,9 @@ class Painter:
         ):
             self._image(cx, cy, images.corner(r, where, fill, bg, border, b))
 
-    def lip_rrect(self, x, y, w, h, r, lip, face: str, shadow: str, bg: str) -> None:
-        """Кнопка с «гранью» снизу: тень того же цвета высотой lip под лицом кнопки."""
-        x1, y1, x2, y2 = px(x), px(y), px(x + w), px(y + h)
-        r, lip = px(r), px(lip)
-        self._image(x1, y1, images.corner(r, "tl", face, bg))
-        self._image(x2 - r, y1, images.corner(r, "tr", face, bg))
-        self._rect(x1 + r, y1, x2 - r, y1 + r, face)
-        self._rect(x1, y1 + r, x2, y2 - r, face)
-        self._rect(x1 + r, y2 - r, x2 - r, y2, face)
-        self._rect(x1 + r, y2, x2 - r, y2 + lip, shadow)
-        self._image(x1, y2 - r, images.lip_corner(r, lip, False, face, shadow, bg))
-        self._image(x2 - r, y2 - r, images.lip_corner(r, lip, True, face, shadow, bg))
-
-    def dot(self, x, y, d, fill: str, bg: str) -> None:
-        self._image(px(x), px(y), images.dot(px(d), fill, bg))
+    def dot(self, x, y, d, fill: str, bg: str, border: str = "", bw: float = 0) -> None:
+        b = max(1, px(bw)) if border else 0
+        self._image(px(x), px(y), images.dot(px(d), fill, bg, border, b))
 
     def icon(self, name: str, cx, cy, size, color: str, bg: str) -> None:
         s = px(size)

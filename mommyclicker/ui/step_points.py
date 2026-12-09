@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
-from mommyclicker.ui import buttons, card, theme
+from mommyclicker.ui import buttons, card, mini_grid, theme
 from mommyclicker.ui.words import plural
 
 
-def draw(view, y, grid, on_sparser, on_denser, fade=1.0, enabled=True) -> float:
+def draw(view, y, grid, mini, done, on_sparser, on_denser, fade=1.0, enabled=True) -> float:
+    """mini — MiniGrid, done — сколько клеток уже собрано (зелёные)."""
     if not grid:
         card.draw(view, y, 54, "waiting", 2, "Проверьте точки")
         return 54
 
-    h = 110
+    h = 112
     count = grid.count
     card.draw(
         view,
@@ -21,15 +22,17 @@ def draw(view, y, grid, on_sparser, on_denser, fade=1.0, enabled=True) -> float:
         2,
         "Точки на месте?",
         f"{count} {plural(count, 'точка', 'точки', 'точек')}",
-        fade=fade,
+        40,
+        fade,
     )
+    mini.draw(view.p, card.X + card.W - card.PAD - mini_grid.W, y + 14, grid, done, fade)
     bg = theme.mix(theme.CARD, theme.BG, fade)
     left = card.X + card.PAD
     buttons.flat(
         view,
         "sparser",
         left,
-        y + 58,
+        y + 60,
         141,
         40,
         "− Реже точки",
@@ -43,7 +46,7 @@ def draw(view, y, grid, on_sparser, on_denser, fade=1.0, enabled=True) -> float:
         view,
         "denser",
         left + 147,
-        y + 58,
+        y + 60,
         141,
         40,
         "+ Чаще точки",

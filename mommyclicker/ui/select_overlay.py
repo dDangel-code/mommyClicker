@@ -65,8 +65,8 @@ class SelectOverlay:
         p = Painter(canvas)
         w = self.prompt_width / theme.scale
         p.rrect(0, 0, w, 80, 18, theme.BG, theme.KEY)
-        p.text(w / 2, 30, PROMPTS[0 if self.first is None else 1], 26, 800, theme.YELLOW, "center")
-        p.text(w / 2, 62, "Правый клик или Esc — отмена", 15, 600, theme.MUTED, "center")
+        p.text(w / 2, 30, PROMPTS[0 if self.first is None else 1], 22, 600, theme.YELLOW, "center")
+        p.text(w / 2, 62, "Правый клик или Esc — отмена", 15, 500, theme.MUTED, "center")
 
     def _click(self, event) -> None:
         # Точку берём у Windows: она сразу в физических пикселях экрана.
