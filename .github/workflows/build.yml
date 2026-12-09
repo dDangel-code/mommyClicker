@@ -1,0 +1,57 @@
+# Сборка mommyClicker.exe на Windows при каждом push.
+# Готовый файл лежит в разделе Actions → запуск → Artifacts.
+# Тег вида v0.1.0 дополнительно создаёт релиз с .exe.
+name: Сборка
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Зависимости
+        run: pip install -r requirements-dev.txt
+
+      - name: Проверки
+        run: |
+          ruff check .
+          pytest
+
+      - name: Сборка .exe
+        run: >
+          pyinstaller --noconfirm --onefile --windowed
+          --name mommyClicker
+          --icon mommyclicker/assets/logo.ico
+          --add-data "mommyclicker/assets;mommyclicker/assets"
+          --hidden-import pynput.keyboard._win32
+          --hidden-import pynput.mouse._win32
+          run.py
+
+      - name: Размер файла
+        run: "'{0:N1} МБ' -f ((Get-Item dist/mommyClicker.exe).Length / 1MB)"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mommyClicker
+          path: dist/mommyClicker.exe
+
+      - name: Релиз
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/mommyClicker.exe
