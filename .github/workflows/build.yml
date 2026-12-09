@@ -1,6 +1,6 @@
 # Сборка mommyClicker.exe на Windows при каждом push.
 # Готовый файл лежит в разделе Actions → запуск → Artifacts.
-# Тег вида v0.1.0 дополнительно создаёт релиз с .exe.
+# Тег вида v0.1.0 дополнительно создаёт релиз с .exe и текстом из CHANGELOG.md.
 name: Сборка
 
 on:
@@ -32,12 +32,18 @@ jobs:
           ruff check .
           pytest
 
+      - name: Версия
+        id: version
+        shell: bash
+        run: echo "version=$(python -c 'import mommyclicker; print(mommyclicker.__version__)')" >> "$GITHUB_OUTPUT"
+
       - name: Сборка .exe
         run: >
           pyinstaller --noconfirm --onefile --windowed
           --name mommyClicker
           --icon mommyclicker/assets/logo.ico
           --add-data "mommyclicker/assets;mommyclicker/assets"
+          --add-data "CHANGELOG.md;."
           --hidden-import pynput.keyboard._win32
           --hidden-import pynput.mouse._win32
           run.py
@@ -47,11 +53,26 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: mommyClicker
+          name: mommyClicker-${{ steps.version.outputs.version }}
           path: dist/mommyClicker.exe
+
+      - name: Текст релиза
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+            echo "Тег $GITHUB_REF_NAME не совпадает с версией $VERSION в mommyclicker/__init__.py"
+            exit 1
+          fi
+          python -c "import os; from mommyclicker.changelog import notes; open('release_notes.md', 'w', encoding='utf-8').write(notes(os.environ['VERSION']))"
+          test -s release_notes.md
 
       - name: Релиз
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          name: mommyClicker ${{ steps.version.outputs.version }}
+          body_path: release_notes.md
           files: dist/mommyClicker.exe

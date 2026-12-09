@@ -11,6 +11,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from mommyclicker import __version__
+from mommyclicker.changelog import notes
 from mommyclicker.core.engine import Engine, State, estimate_seconds
 from mommyclicker.core.geometry import MAX_CELLS_WITHOUT_WARNING, change_density, make_grid
 from mommyclicker.ui import theme
@@ -325,13 +327,30 @@ class MainWindow(QWidget):
                 self.start()
 
     def show_help(self) -> None:
-        QMessageBox.information(self, "Как пользоваться", HELP_TEXT)
+        box = QMessageBox(self)
+        box.setWindowTitle("Как пользоваться")
+        box.setText(f"{HELP_TEXT}\n\nВерсия {__version__}")
+        news = box.addButton("Что нового", QMessageBox.ActionRole)
+        box.addButton("Понятно", QMessageBox.AcceptRole)
+        box.exec()
+        if box.clickedButton() is news:
+            self.show_news()
 
-    def show_first_run_warning(self) -> None:
-        if self.settings.value("warned", False, type=bool):
-            return
-        QMessageBox.warning(self, "Перед началом", WARNING_TEXT)
-        self.settings.setValue("warned", True)
+    def show_news(self) -> None:
+        box = QMessageBox(self)
+        box.setWindowTitle(f"Что нового в версии {__version__}")
+        box.setTextFormat(Qt.MarkdownText)
+        box.setText(notes(__version__) or "Пока ничего не записано.")
+        box.exec()
+
+    def show_startup_messages(self) -> None:
+        """Первый запуск — предупреждение о правилах игр. После обновления — «Что нового»."""
+        if not self.settings.value("warned", False, type=bool):
+            QMessageBox.warning(self, "Перед началом", WARNING_TEXT)
+            self.settings.setValue("warned", True)
+        elif self.settings.value("seen_version", "") != __version__:
+            self.show_news()
+        self.settings.setValue("seen_version", __version__)
 
     def quit(self) -> None:
         self.engine.stop()
