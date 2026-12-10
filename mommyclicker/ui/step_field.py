@@ -5,7 +5,7 @@ from __future__ import annotations
 from mommyclicker.ui import buttons, card, theme
 from mommyclicker.ui.theme import CARD
 
-TIP = "Щёлкнуть по центру первой и последней клетки"
+TIP = "Отметить центры двух противоположных угловых клеток"
 
 
 def draw(view, y, grid, on_select, fade=1.0, enabled=True) -> float:
@@ -32,11 +32,9 @@ def draw(view, y, grid, on_select, fade=1.0, enabled=True) -> float:
     left = card.X + card.PAD
     width = card.W - 2 * card.PAD
     hint = [
-        ("Уменьшите масштаб игры до самого мелкого. Потом щёлкните по", 14, 500, theme.MUTED),
-        ("первой", 14, 600, theme.TEXT),
-        ("и", 14, 500, theme.MUTED),
-        ("последней", 14, 600, theme.TEXT),
-        ("клетке поля.", 14, 500, theme.MUTED),
+        ("Уменьшите масштаб игры. Отметьте центры клеток в двух", 14, 500, theme.MUTED),
+        ("противоположных углах", 14, 600, theme.TEXT),
+        ("грядки.", 14, 500, theme.MUTED),
     ]
     # Сначала меряем подсказку, чтобы знать высоту карточки, потом рисуем по порядку.
     hint_h = _hint_height(p, hint, width)

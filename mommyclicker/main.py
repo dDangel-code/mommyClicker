@@ -29,7 +29,7 @@ def main() -> None:
     root.report_callback_exception = log_crash
     root.iconbitmap(default=str(ASSETS / "logo.ico"))
 
-    window = MainWindow(root, load_settings())
+    window = MainWindow(root, load_settings(), show_points="--show-points" in sys.argv[1:])
     root.deiconify()
     window.show_startup_messages()
     root.mainloop()

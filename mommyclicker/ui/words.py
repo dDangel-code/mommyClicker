@@ -16,8 +16,3 @@ def duration(seconds: float) -> str:
         return f"{seconds} с"
     minutes, rest = divmod(seconds, 60)
     return f"{minutes} мин {rest} с" if rest else f"{minutes} мин"
-
-
-def seconds_text(ms: int) -> str:
-    """150 → «0,15 с»."""
-    return f"{ms / 1000:g}".replace(".", ",") + " с"

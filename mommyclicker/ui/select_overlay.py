@@ -14,8 +14,8 @@ from mommyclicker.ui.painter import Painter
 from mommyclicker.ui.theme import px
 
 PROMPTS = [
-    "Щёлкните по центру первой клетки",
-    "Теперь по центру последней клетки",
+    "Щёлкните по клетке в углу грядки",
+    "Теперь по клетке в противоположном углу",
 ]
 DIM = 0.45
 MARK = 22

@@ -1,68 +1,91 @@
-"""Сетка клеток между первой и последней клеткой и порядок обхода «змейкой»."""
+"""Центры клеток между противоположными углами грядки и обход змейкой."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cached_property
 
-# Шаг клетки по умолчанию, пока нет профиля игры и автоподбора (физические пиксели).
 DEFAULT_STEP = 40
+HIVE_STEP_X = 50  # Расстояние по X между соседними ульями на снимке «Запорожья».
+HIVE_SLOPE = 0.5
 MAX_CELLS_WITHOUT_WARNING = 2000
+
+
+def _spans(first, last, diamond):
+    dx, dy = last[0] - first[0], last[1] - first[1]
+    if diamond:
+        # По двум направлениям рядов: dx = u + v, dy = (u − v) × наклон.
+        return (dx + dy / HIVE_SLOPE) / 2, (dx - dy / HIVE_SLOPE) / 2
+    return dx, dy
 
 
 @dataclass(frozen=True)
 class Grid:
-    first: tuple[int, int]  # центр первой клетки
-    last: tuple[int, int]  # центр последней клетки
+    first: tuple[int, int]
+    last: tuple[int, int]
     cols: int
     rows: int
+    diamond: bool = False
 
     @property
     def count(self) -> int:
         return self.cols * self.rows
 
+    @cached_property
+    def axes(self) -> tuple:
+        u, v = _spans(self.first, self.last, self.diamond)
+        if not self.diamond:
+            return (u, 0), (0, v)
+        # Для одного ряда сохраняем обе отметки даже при неточном щелчке.
+        dx, dy = self.last[0] - self.first[0], self.last[1] - self.first[1]
+        if self.rows == 1:
+            return (dx, dy), (0, 0)
+        if self.cols == 1:
+            return (0, 0), (dx, dy)
+        return (u, u * HIVE_SLOPE), (v, -v * HIVE_SLOPE)
+
+    def indices(self, index: int) -> tuple[int, int]:
+        row, col = divmod(index, self.cols)
+        return (self.cols - 1 - col if row % 2 else col), row
+
+    def _point(self, col: int, row: int) -> tuple[int, int]:
+        (cx, cy), (rx, ry) = self.axes
+        c = col / (self.cols - 1) if self.cols > 1 else 0
+        r = row / (self.rows - 1) if self.rows > 1 else 0
+        return round(self.first[0] + cx * c + rx * r), round(self.first[1] + cy * c + ry * r)
+
+    @cached_property
+    def bounds(self) -> tuple[int, int, int, int]:
+        corners = [self._point(c, r) for c in (0, self.cols - 1) for r in (0, self.rows - 1)]
+        xs, ys = zip(*corners)
+        return min(xs), min(ys), max(xs), max(ys)
+
     def points(self) -> list[tuple[int, int]]:
-        """Центры клеток змейкой: первый ряд туда, второй обратно и так далее."""
-        x1, y1 = self.first
-        x2, y2 = self.last
-        result = []
-        for row in range(self.rows):
-            y = _between(y1, y2, row, self.rows)
-            cols = range(self.cols) if row % 2 == 0 else reversed(range(self.cols))
-            for col in cols:
-                result.append((_between(x1, x2, col, self.cols), y))
-        return result
+        return [self._point(*self.indices(i)) for i in range(self.count)]
 
 
-def _between(a: int, b: int, index: int, count: int) -> int:
-    if count == 1:
-        return a
-    return round(a + (b - a) * index / (count - 1))
-
-
-def _count_for_step(length: int, step: float) -> int:
+def _count_for_step(length: float, step: float) -> int:
     return max(1, round(abs(length) / step) + 1)
 
 
-def make_grid(first: tuple[int, int], last: tuple[int, int], step: float = DEFAULT_STEP) -> Grid:
-    """Сетка с примерно квадратными клетками заданного шага."""
-    dx = last[0] - first[0]
-    dy = last[1] - first[1]
-    return Grid(first, last, _count_for_step(dx, step), _count_for_step(dy, step))
+def make_grid(
+    first: tuple[int, int],
+    last: tuple[int, int],
+    step: float | None = None,
+    *,
+    diamond: bool = False,
+) -> Grid:
+    if step is None:
+        step = HIVE_STEP_X if diamond else DEFAULT_STEP
+    u, v = _spans(first, last, diamond)
+    return Grid(first, last, _count_for_step(u, step), _count_for_step(v, step), diamond)
 
 
 def change_density(grid: Grid, delta: int) -> Grid:
-    """«Чаще» (+1) / «Реже» (−1) по длинной стороне; короткая — под тот же шаг."""
-    dx = abs(grid.last[0] - grid.first[0])
-    dy = abs(grid.last[1] - grid.first[1])
-    if dx == 0 and dy == 0:
+    """Меняем число клеток по длинной стороне, сохраняя обе отметки."""
+    u, v = _spans(grid.first, grid.last, grid.diamond)
+    length = max(abs(u), abs(v))
+    if length == 0:
         return grid
-
-    if dx >= dy:
-        cols = max(2, grid.cols + delta)
-        step = dx / (cols - 1)
-        rows = _count_for_step(dy, step)
-    else:
-        rows = max(2, grid.rows + delta)
-        step = dy / (rows - 1)
-        cols = _count_for_step(dx, step)
-    return Grid(grid.first, grid.last, cols, rows)
+    intervals = max(1, max(grid.cols, grid.rows) - 1 + delta)
+    return make_grid(grid.first, grid.last, length / intervals, diamond=grid.diamond)

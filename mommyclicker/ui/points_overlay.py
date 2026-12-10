@@ -1,4 +1,4 @@
-"""Точки будущих кликов поверх игры. Клики проходят сквозь окно, размер — только вокруг грядки."""
+"""Отладочный предпросмотр точек перед сбором."""
 
 from __future__ import annotations
 
@@ -12,18 +12,19 @@ DOT = 12
 
 
 class PointsOverlay:
-    def __init__(self, master):
+    def __init__(self, master, *, enabled: bool = False):
         self.master = master
+        self.enabled = enabled
         self.window = None
 
     def show(self, grid) -> None:
         self.hide()
-        points = grid.points()
-        xs = [x for x, _ in points]
-        ys = [y for _, y in points]
+        if not self.enabled:
+            return
+        x1, y1, x2, y2 = grid.bounds
         margin = px(MARGIN)
-        left, top = min(xs) - margin, min(ys) - margin
-        width, height = max(xs) + margin - left, max(ys) + margin - top
+        left, top = x1 - margin, y1 - margin
+        width, height = x2 + margin - left, y2 + margin - top
 
         self.window = tk.Toplevel(self.master)
         self.window.configure(bg=theme.KEY)
@@ -33,14 +34,10 @@ class PointsOverlay:
 
         canvas = tk.Canvas(self.window, bg=theme.KEY, highlightthickness=0)
         canvas.pack(fill="both", expand=True)
-        line = px(3)
-        canvas.create_rectangle(
-            line, line, width - line, height - line, outline=theme.YELLOW, width=line
-        )
         # Одна картинка точки на все клетки — один элемент холста на точку.
         size = px(DOT)
         dot = images.dot(size, theme.YELLOW, theme.KEY, theme.BG, px(2))
-        for x, y in points:
+        for x, y in grid.points():
             canvas.create_image(x - left - size // 2, y - top - size // 2, image=dot, anchor="nw")
 
     def hide(self) -> None:

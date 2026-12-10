@@ -56,3 +56,53 @@ def test_density_vertical_field():
     grid = make_grid((0, 0), (0, 300), step=50)
     assert (grid.cols, grid.rows) == (1, 7)
     assert change_density(grid, +1).rows == 8
+
+
+def test_hives_between_left_and_right_marks_form_three_by_three():
+    grid = make_grid((127, 140), (326, 140), diamond=True)
+    assert (grid.cols, grid.rows) == (3, 3)
+    expected = [
+        (127, 140),
+        (177, 165),
+        (227, 190),
+        (276, 165),
+        (227, 140),
+        (177, 115),
+        (227, 90),
+        (276, 115),
+        (326, 140),
+    ]
+    points = grid.points()
+    assert len(set(points)) == 9
+    for actual, center in zip(points, expected):
+        assert all(abs(a - b) <= 1 for a, b in zip(actual, center))
+
+
+def test_three_by_four_hives_from_any_opposite_corners():
+    centers = {
+        (127 + 50 * (col + row), 140 + 25 * (col - row)) for row in range(4) for col in range(3)
+    }
+    for a, b in [((127, 140), (377, 115)), ((227, 190), (277, 65))]:
+        for first, last in [(a, b), (b, a)]:
+            grid = make_grid(first, last, diamond=True)
+            assert (grid.cols, grid.rows) == (3, 4)
+            points = grid.points()
+            assert len(points) == 12 and set(points) == centers
+            assert points[0] == first
+            assert grid.bounds == (127, 65, 377, 190)
+            for (x, y), (nx, ny) in zip(points, points[1:]):
+                assert (abs(nx - x), abs(ny - y)) == (50, 25)
+
+
+def test_diamond_density_at_other_zoom_preserves_both_marks():
+    grid = change_density(make_grid((0, 0), (300, 0), diamond=True), -1)
+    assert (grid.cols, grid.rows) == (3, 3)
+    assert grid.bounds == (0, -75, 300, 75)
+    assert (150, 0) in grid.points()
+
+
+def test_single_hive_and_single_slanted_row_with_imprecise_marks():
+    assert make_grid((-10, -20), (-10, -20), diamond=True).points() == [(-10, -20)]
+    grid = make_grid((0, 0), (100, 51), diamond=True)
+    assert (grid.cols, grid.rows) == (3, 1)
+    assert grid.points() == [(0, 0), (50, 26), (100, 51)]

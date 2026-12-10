@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import tkinter as tk
 
+from mommyclicker.core.geometry import HIVE_SLOPE
 from mommyclicker.ui import theme
 from mommyclicker.ui.theme import BG, mix, px
 
@@ -13,12 +14,15 @@ PAD = 4
 
 def position(grid, index: int) -> tuple:
     """Где на экране клетка с номером index из Grid.points(): (ряд, столбец) сверху слева."""
-    row, k = divmod(index, grid.cols)
-    col = k if row % 2 == 0 else grid.cols - 1 - k
-    # Первая клетка может быть справа или снизу.
-    if grid.last[0] < grid.first[0]:
+    col, row = grid.indices(index)
+    col_axis, row_axis = grid.axes
+    if col_axis[0] < 0:
         col = grid.cols - 1 - col
-    if grid.last[1] < grid.first[1]:
+    if grid.diamond:
+        if row_axis[0] < 0:
+            row = grid.rows - 1 - row
+        return col + grid.rows - 1 - row, col + row
+    if row_axis[1] < 0:
         row = grid.rows - 1 - row
     return row, col
 
@@ -65,11 +69,14 @@ class MiniGrid:
     def _cell(self, index: int, color: str) -> None:
         g = self.grid
         w, h = self.image.width(), self.image.height()
-        step = min(w / g.cols, h / g.rows)
-        if step >= 3:
-            step = int(step)  # целый шаг — ровные промежутки между точками
-        size = max(1, round(step if step < 3 else step * 0.6))
+        cols, rows = g.cols, g.rows
+        if g.diamond:
+            cols = rows = g.cols + g.rows - 1
+        aspect = HIVE_SLOPE if g.diamond else 1
+        step_x = min(w / cols, h / (rows * aspect))
+        step_y = step_x * aspect
+        size = max(1, round(step_y if step_y < 3 else step_y * 0.6))
         row, col = position(g, index)
-        x1 = int((w - g.cols * step) / 2 + col * step + (step - size) / 2)
-        y1 = int((h - g.rows * step) / 2 + row * step + (step - size) / 2)
+        x1 = int((w - cols * step_x) / 2 + col * step_x + (step_x - size) / 2)
+        y1 = int((h - rows * step_y) / 2 + row * step_y + (step_y - size) / 2)
         self.image.put(color, to=(x1, y1, x1 + size, y1 + size))

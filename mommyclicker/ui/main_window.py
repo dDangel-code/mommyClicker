@@ -37,13 +37,13 @@ HELP = [
     ("li", "Уменьшите масштаб игры до самого мелкого."),
     (
         "li",
-        "Нажмите «Выбрать грядку» (F9). Щёлкните по центру первой клетки поля, "
-        "потом по центру последней.",
+        "Нажмите «Выбрать грядку» (F9). Отметьте центры клеток в противоположных углах. "
+        "Для ульев можно выбрать крайний левый и крайний правый.",
     ),
     (
         "li",
-        "Посмотрите на жёлтые точки поверх игры. Точки стоят между растениями — "
-        "нажмите «Реже точки». У части растений нет точки — «Чаще точки».",
+        "Сверьте форму и число клеток в окне. Для ульев выберите «Ромбом». "
+        "Изменить число клеток можно кнопками «Меньше клеток» и «Больше клеток».",
     ),
     ("li", "Нажмите «Начать сбор» (F8). Через 3 секунды программа начнёт щёлкать сама."),
     ("p", "Остановить: клавиша Esc или мышку в левый верхний угол экрана."),
@@ -56,7 +56,7 @@ WARNING = [
 
 
 class MainWindow(CanvasView):
-    def __init__(self, root, settings: dict):
+    def __init__(self, root, settings: dict, *, show_points: bool = False):
         self.root = root
         root.title("mommyClicker")
         root.configure(bg=theme.KEY)
@@ -66,7 +66,7 @@ class MainWindow(CanvasView):
         self.settings = settings
         self.engine = Engine()
         self.keys = KeyWatcher()
-        self.points_overlay = PointsOverlay(root)
+        self.points_overlay = PointsOverlay(root, enabled=show_points)
         self.mini = MiniGrid()
         self.grid = None
         self.selecting = None  # окна выбора грядки, пока они открыты
@@ -78,8 +78,8 @@ class MainWindow(CanvasView):
         self.was_busy = False
         self.last_bottom = None
         self.drag_from = None
-        self.pause_ms = int(settings.get("pause_ms", 150))
-        self.clicks = int(settings.get("clicks", 1))
+        self.diamond = settings.get("diamond", True)
+        self.pause_ms = step_speed.PRESETS[step_speed.preset_name(settings.get("pause_ms", 150))]
 
         self.resize()
         root.geometry(self.start_position())
@@ -156,6 +156,7 @@ class MainWindow(CanvasView):
                 self.grid,
                 self.mini,
                 self.engine.done if (busy or self.show_result) else 0,
+                self.set_shape,
                 lambda: self.change_density(-1),
                 lambda: self.change_density(+1),
                 fade,
@@ -168,9 +169,7 @@ class MainWindow(CanvasView):
             y,
             self.grid is not None,
             self.pause_ms,
-            self.clicks,
             self.set_pause,
-            self.set_clicks,
             fade,
             enabled,
         )
@@ -196,7 +195,7 @@ class MainWindow(CanvasView):
         if e.state == State.COUNTDOWN:
             return Info("countdown", done=0, total=e.total, seconds=e.countdown)
         if e.busy:
-            left = estimate_seconds(e.total - e.done, self.pause_ms, self.clicks)
+            left = estimate_seconds(e.total - e.done, self.pause_ms, 1)
             return Info(
                 "running", done=e.done, total=e.total, seconds=left, paused=e.state == State.PAUSED
             )
@@ -207,9 +206,7 @@ class MainWindow(CanvasView):
                 "finished", count=self.grid.count, done=e.done, total=e.total, reason=e.stop_reason
             )
         count = self.grid.count
-        return Info(
-            "ready", count=count, seconds=estimate_seconds(count, self.pause_ms, self.clicks)
-        )
+        return Info("ready", count=count, seconds=estimate_seconds(count, self.pause_ms, 1))
 
     def set_collapsed(self, collapsed: bool) -> None:
         self.collapsed = collapsed
@@ -234,32 +231,34 @@ class MainWindow(CanvasView):
 
     def on_field_selected(self, first, last) -> None:
         self.selecting = None
+        self.update_grid(make_grid(first, last, diamond=self.diamond))
+
+    def update_grid(self, grid) -> None:
         self.show_result = False
-        self.grid = make_grid(first, last)
-        self.points_overlay.show(self.grid)
+        self.grid = grid
+        self.points_overlay.show(grid)
         self.render()
 
     def on_select_cancelled(self) -> None:
         self.selecting = None
-        if self.grid:
+        if self.grid and not self.show_result:
             self.points_overlay.show(self.grid)
 
-    def change_density(self, delta: int) -> None:
-        if self.grid is None or self.engine.busy:
+    def set_shape(self, diamond: bool) -> None:
+        if self.grid is None or self.engine.busy or self.selecting or self.diamond == diamond:
             return
-        self.grid = change_density(self.grid, delta)
-        self.show_result = False
-        self.points_overlay.show(self.grid)
-        self.render()
+        self.diamond = diamond
+        self.save(diamond=diamond)
+        self.update_grid(make_grid(self.grid.first, self.grid.last, diamond=diamond))
+
+    def change_density(self, delta: int) -> None:
+        if self.grid is None or self.engine.busy or self.selecting:
+            return
+        self.update_grid(change_density(self.grid, delta))
 
     def set_pause(self, ms: int) -> None:
         self.pause_ms = ms
         self.save(pause_ms=ms)
-        self.render()
-
-    def set_clicks(self, count: int) -> None:
-        self.clicks = count
-        self.save(clicks=count)
         self.render()
 
     # --- Сбор ---
@@ -278,6 +277,7 @@ class MainWindow(CanvasView):
                 return
 
         self.points_overlay.hide()
+        self.tooltip.hide()
         if self.overlaps_grid():
             self.auto_collapsed = True
             self.collapsed = True
@@ -285,7 +285,7 @@ class MainWindow(CanvasView):
             if self.overlaps_grid():
                 self.set_click_through(True)
 
-        self.engine.start(self.grid.points(), self.pause_ms, self.clicks)
+        self.engine.start(self.grid.points(), self.pause_ms, 1)
         self.was_busy = True
         self.render()
         self.root.after(TICK_MS, self.tick)
@@ -298,13 +298,10 @@ class MainWindow(CanvasView):
         self.root.update_idletasks()
         x1, y1 = self.root.winfo_rootx(), self.root.winfo_rooty()
         x2, y2 = x1 + self.root.winfo_width(), y1 + self.root.winfo_height()
-        (ax, ay), (bx, by) = self.grid.first, self.grid.last
+        left, top, right, bottom = self.grid.bounds
         margin = px(20)
         return not (
-            max(ax, bx) + margin < x1
-            or min(ax, bx) - margin > x2
-            or max(ay, by) + margin < y1
-            or min(ay, by) - margin > y2
+            right + margin < x1 or left - margin > x2 or bottom + margin < y1 or top - margin > y2
         )
 
     def tick(self) -> None:
@@ -324,7 +321,6 @@ class MainWindow(CanvasView):
             self.auto_collapsed = False
             self.collapsed = False
             self.resize()
-        self.points_overlay.show(self.grid)
         self.render()
 
     # --- Клавиши, сообщения, выход ---
