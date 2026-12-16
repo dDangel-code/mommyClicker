@@ -25,7 +25,7 @@ from mommyclicker.ui import (
 )
 from mommyclicker.ui.bottom_panel import Info
 from mommyclicker.ui.mini_grid import MiniGrid
-from mommyclicker.ui.points_overlay import PointsOverlay
+from mommyclicker.ui.points_overlay import DOT, PointsOverlay
 from mommyclicker.ui.select_overlay import SelectOverlay
 from mommyclicker.ui.theme import px
 from mommyclicker.ui.view import CanvasView
@@ -38,14 +38,14 @@ HELP = [
     (
         "li",
         "Нажмите «Выбрать грядку» (F9). Отметьте центры клеток в противоположных углах. "
-        "Для ульев можно выбрать крайний левый и крайний правый.",
+        "Для ромба можно выбрать крайнюю левую и крайнюю правую клетки.",
     ),
     (
         "li",
-        "Сверьте форму и число клеток в окне. Для ульев выберите «Ромбом». "
+        "Если число клеток не совпадает, проверьте форму грядки. "
         "Изменить число клеток можно кнопками «Меньше клеток» и «Больше клеток».",
     ),
-    ("li", "Нажмите «Начать сбор» (F8). Через 3 секунды программа начнёт щёлкать сама."),
+    ("li", "Нажмите F8. Через 3 секунды начнётся обход всех клеток, включая пустые."),
     ("p", "Остановить: клавиша Esc или мышку в левый верхний угол экрана."),
 ]
 
@@ -68,6 +68,7 @@ class MainWindow(CanvasView):
         self.keys = KeyWatcher()
         self.points_overlay = PointsOverlay(root, enabled=show_points)
         self.mini = MiniGrid()
+        self.steps = {}
         self.grid = None
         self.selecting = None  # окна выбора грядки, пока они открыты
         self.modal = False  # открыто окно сообщения — клавиши не трогаем
@@ -231,7 +232,11 @@ class MainWindow(CanvasView):
 
     def on_field_selected(self, first, last) -> None:
         self.selecting = None
-        self.update_grid(make_grid(first, last, diamond=self.diamond))
+        self.build_grid(first, last)
+
+    def build_grid(self, first, last) -> None:
+        step = self.steps.get(self.diamond)
+        self.update_grid(make_grid(first, last, step, diamond=self.diamond))
 
     def update_grid(self, grid) -> None:
         self.show_result = False
@@ -249,12 +254,17 @@ class MainWindow(CanvasView):
             return
         self.diamond = diamond
         self.save(diamond=diamond)
-        self.update_grid(make_grid(self.grid.first, self.grid.last, diamond=diamond))
+        self.build_grid(self.grid.first, self.grid.last)
 
     def change_density(self, delta: int) -> None:
         if self.grid is None or self.engine.busy or self.selecting:
             return
-        self.update_grid(change_density(self.grid, delta))
+        grid = change_density(self.grid, delta)
+        if grid.count != self.grid.count:
+            # Не переносим на следующее поле шаг меньше диаметра точки.
+            if grid.step is not None and grid.step >= DOT:
+                self.steps[self.diamond] = grid.step
+            self.update_grid(grid)
 
     def set_pause(self, ms: int) -> None:
         self.pause_ms = ms
@@ -336,8 +346,10 @@ class MainWindow(CanvasView):
         if key == "esc":
             if self.selecting:
                 self.selecting.cancel()
-            else:
+            elif self.engine.busy:
                 self.engine.stop("остановлено клавишей Esc")
+            else:
+                self.points_overlay.hide()
         elif key == "f9":
             self.select_field()
         elif key == "f8":

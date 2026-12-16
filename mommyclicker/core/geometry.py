@@ -26,6 +26,7 @@ class Grid:
     cols: int
     rows: int
     diamond: bool = False
+    step: float | None = None
 
     @property
     def count(self) -> int:
@@ -78,7 +79,7 @@ def make_grid(
     if step is None:
         step = HIVE_STEP_X if diamond else DEFAULT_STEP
     u, v = _spans(first, last, diamond)
-    return Grid(first, last, _count_for_step(u, step), _count_for_step(v, step), diamond)
+    return Grid(first, last, _count_for_step(u, step), _count_for_step(v, step), diamond, step)
 
 
 def change_density(grid: Grid, delta: int) -> Grid:
