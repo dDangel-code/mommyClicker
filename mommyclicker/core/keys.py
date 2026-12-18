@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import ctypes
 
-user32 = ctypes.windll.user32
+user32 = ctypes.windll.user32 if hasattr(ctypes, "windll") else None
 
 KEYS = {"f8": 0x77, "f9": 0x78, "esc": 0x1B}
 

@@ -2,53 +2,72 @@
 
 from __future__ import annotations
 
-from mommyclicker.ui import buttons, card, theme
+from mommyclicker.ui import buttons, card
 from mommyclicker.ui.theme import CARD
 
 TIP = "Отметить центры двух противоположных угловых клеток"
 
 
-def draw(view, y, grid, on_select, fade=1.0, enabled=True) -> float:
+def draw(view, y, selected, on_select, diamond, on_shape, fade=1.0, enabled=True) -> float:
     """Возвращает высоту карточки."""
-    p = view.p
-    if grid:
-        h = 68
-        card.draw(view, y, h, "done", 1, "Грядка", f"выбрано {grid.cols} × {grid.rows}", 44, fade)
-        buttons.with_key(
+    left = card.X + card.PAD
+    width = card.W - 2 * card.PAD
+    if selected:
+        h = 106
+        card.draw(view, y, h, "done", 1, "Выбрать заново", fade=fade)
+        buttons.flat(
             view,
             "again",
-            card.X + card.W - card.PAD,
-            y + 14,
-            "Заново",
-            "F9",
-            theme.mix(CARD, theme.BG, fade),
+            left,
+            y + 51,
+            122,
+            40,
+            "Две точки",
+            CARD,
             on_select,
             tip=TIP,
             fade=fade,
             enabled=enabled,
         )
+        buttons.flat(
+            view,
+            "area",
+            left + 128,
+            y + 51,
+            width - 128,
+            40,
+            "Область",
+            CARD,
+            lambda: on_select(True),
+            tip="Зажмите левую кнопку и тяните мышь",
+            fade=fade,
+            enabled=enabled,
+        )
         return h
 
-    left = card.X + card.PAD
-    width = card.W - 2 * card.PAD
-    hint = [
-        ("Уменьшите масштаб игры. Отметьте центры клеток в двух", 14, 500, theme.MUTED),
-        ("противоположных углах", 14, 600, theme.TEXT),
-        ("грядки.", 14, 500, theme.MUTED),
-    ]
-    # Сначала меряем подсказку, чтобы знать высоту карточки, потом рисуем по порядку.
-    hint_h = _hint_height(p, hint, width)
-    h = card.PAD + 30 + 8 + hint_h + 8 + 44 + card.PAD
+    h = 212
     card.draw(view, y, h, "active", 1, "Выберите грядку")
-    p.rich(left, y + 50, width, hint, 19)
+    for i, (label, shape) in enumerate((("Ромбом", True), ("Прямые ряды", False))):
+        buttons.flat(
+            view,
+            f"layout{i}",
+            left + i * 147,
+            y + 49,
+            141,
+            38,
+            label,
+            CARD,
+            lambda shape=shape: on_shape(shape),
+            selected=shape == diamond,
+        )
     buttons.big(
         view,
         "select",
         left,
-        y + 58 + hint_h,
+        y + 97,
         width,
         44,
-        "Выбрать грядку",
+        "Две точки",
         16,
         "yellow",
         CARD,
@@ -56,16 +75,18 @@ def draw(view, y, grid, on_select, fade=1.0, enabled=True) -> float:
         key="F9",
         tip=TIP,
     )
+    buttons.big(
+        view,
+        "area",
+        left,
+        y + 151,
+        width,
+        44,
+        "Выделить область",
+        16,
+        "dark",
+        CARD,
+        lambda: on_select(True),
+        tip="Зажмите левую кнопку и тяните мышь",
+    )
     return h
-
-
-def _hint_height(p, runs, width) -> float:
-    lines, x = 1, 0.0
-    for text, size, weight, _ in runs:
-        space = p.measure(" ", size, weight)
-        for word in text.split():
-            w = p.measure(word, size, weight)
-            if x + w > width and x > 0:
-                lines, x = lines + 1, 0.0
-            x += w + space
-    return lines * 19

@@ -6,6 +6,7 @@ import tkinter as tk
 
 from mommyclicker.paths import ASSETS
 from mommyclicker.ui import buttons, theme
+from mommyclicker.ui.select_overlay import PROMPTS
 from mommyclicker.ui.theme import BG
 from mommyclicker.ui.words import duration, plural
 
@@ -59,7 +60,7 @@ def draw(view, info, on_pause, on_stop, on_expand) -> None:
             sub = "уберите руку с мышки"
         else:
             _title(p, info.done, f"из {info.total}")
-            sub = "на паузе" if info.paused else f"собрано · ≈ {duration(info.seconds)}"
+            sub = "на паузе" if info.paused else f"клики · ≈ {duration(info.seconds)}"
         p.text(60, 55, sub, 13, 500, theme.MUTED)
         label, icon = ("Дальше", "play") if info.paused else ("Пауза", "pause")
         _mini(view, "s_pause", 170, 52, label, icon, "yellow", on_pause, "Пауза и продолжение (F8)")
@@ -67,6 +68,9 @@ def draw(view, info, on_pause, on_stop, on_expand) -> None:
     elif info.mode == "finished":
         _title(p, info.done, f"из {info.total}")
         p.text(60, 55, info.reason or "готово", 13, 500, theme.MUTED)
+    elif info.mode == "marked":
+        p.text(60, 32, "Уже нажато", 15, 600, theme.TEXT)
+        p.text(60, 55, "F9 — новый участок", 13, 500, theme.MUTED)
     elif info.count:
         _title(p, info.count, plural(info.count, "клетка", "клетки", "клеток"))
         p.text(60, 55, "готово к сбору · F8", 13, 500, theme.MUTED)
@@ -75,3 +79,11 @@ def draw(view, info, on_pause, on_stop, on_expand) -> None:
         p.text(60, 55, "F9 — выбрать грядку", 13, 500, theme.MUTED)
 
     _mini(view, "expand", 282, 46, "Окно", "chevron", "dark", on_expand, "Развернуть окно")
+
+
+def draw_selection(view, first_set, drawing):
+    p = view.p
+    p.rect(0, 0, theme.WIDTH, theme.STRIP_HEIGHT, BG)
+    prompt = "Зажмите кнопку и тяните мышь" if drawing else PROMPTS[int(first_set)]
+    p.text(16, 26, prompt, 15, 600, theme.YELLOW)
+    p.text(16, 56, "Правый клик или Esc — отмена", 14, 500, theme.TEXT)

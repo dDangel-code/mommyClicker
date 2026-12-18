@@ -33,7 +33,8 @@ class State(Enum):
 
 
 class Engine:
-    def __init__(self):
+    def __init__(self, pointer=mouse):
+        self.pointer = pointer
         self.state = State.IDLE
         self.done = 0
         self.total = 0
@@ -105,10 +106,10 @@ class Engine:
             self._resume.wait()
             if self._stop.is_set():
                 return
-            if mouse.in_stop_corner():
+            if self.pointer.in_stop_corner():
                 self.stop_reason = "Мышка в углу экрана"
                 return
-            mouse.click(x, y, clicks)
+            self.pointer.click(x, y, clicks)
             self.done += 1
             pause = pause_ms * random.uniform(1 - JITTER, 1 + JITTER) / 1000
             if self._stop.wait(pause):

@@ -17,6 +17,11 @@ def log_crash(*exc_info) -> None:
 
 
 def main() -> None:
+    if sys.platform == "linux":
+        from mommyclicker.linux.app import run
+
+        run(log_crash)
+        return
     win.enable_dpi_awareness()  # до создания окон
     setup_logging()
     sys.excepthook = log_crash

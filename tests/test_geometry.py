@@ -106,3 +106,8 @@ def test_single_hive_and_single_slanted_row_with_imprecise_marks():
     grid = make_grid((0, 0), (100, 51), diamond=True)
     assert (grid.cols, grid.rows) == (3, 1)
     assert grid.points() == [(0, 0), (50, 26), (100, 51)]
+
+
+def test_almost_straight_row_preserves_second_click():
+    grid = make_grid((100, 100), (180, 103), step=40)
+    assert grid.points() == [(100, 100), (140, 102), (180, 103)]

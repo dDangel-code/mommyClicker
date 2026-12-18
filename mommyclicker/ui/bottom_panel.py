@@ -58,11 +58,18 @@ def _progress(p, done: int, total: int) -> None:
 def draw(view, info: Info, on_start, on_pause, on_stop, on_new_field) -> None:
     p = view.p
     mode = info.mode
-    hint = KEYS_HINT
+    hint = getattr(view, "keys_hint", KEYS_HINT)
     p.rect(1, TOP, theme.WIDTH - 2, 1, theme.LINE)
 
-    if mode == "empty":
-        p.text(X, STATUS_Y, "Сначала выберите грядку", 14, 500, theme.MUTED)
+    if mode in ("empty", "marked"):
+        p.text(
+            X,
+            STATUS_Y,
+            "Все точки уже нажаты" if mode == "marked" else "Сначала выберите грядку",
+            14,
+            500,
+            theme.MUTED,
+        )
         _progress(p, 0, 0)
         buttons.big(
             view,
@@ -106,7 +113,7 @@ def draw(view, info: Info, on_start, on_pause, on_stop, on_new_field) -> None:
             _status(p, "Старт через ", info.seconds, "")
             eta = "уберите руку с мышки"
         else:
-            _status(p, "Собрано ", info.done, f"из {info.total}")
+            _status(p, "Кликов ", info.done, f"из {info.total}")
             eta = "на паузе" if info.paused else f"осталось ≈ {duration(info.seconds)}"
         p.text(X + W, STATUS_Y + 2, eta, 13, 500, theme.MUTED, "e")
         _progress(p, info.done, info.total)
@@ -143,10 +150,10 @@ def draw(view, info: Info, on_start, on_pause, on_stop, on_new_field) -> None:
             caption="клавиша Esc",
             tip="Остановить сбор (Esc)",
         )
-        hint = RUN_HINT
+        hint = getattr(view, "run_hint", RUN_HINT)
 
     else:  # finished
-        _status(p, "Собрано ", info.done, f"из {info.total}")
+        _status(p, "Кликов ", info.done, f"из {info.total}")
         p.text(X + W, STATUS_Y + 2, info.reason or "готово", 13, 500, theme.MUTED, "e")
         _progress(p, info.done, info.total)
         buttons.big(

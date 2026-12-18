@@ -1,6 +1,6 @@
-# Сборка двух .exe на каждый push: для Windows 10–11 (64 бита) и для Windows 7–8.1 (32 бита).
+# Сборка Linux и двух .exe на каждый push: для Windows 10–11 (64 бита) и для Windows 7–8.1 (32 бита).
 # Готовые файлы — в разделе Actions → запуск → Artifacts.
-# Тег вида v0.1.0 дополнительно создаёт релиз с обоими .exe и текстом из CHANGELOG.md.
+# Тег вида v0.1.0 дополнительно создаёт релиз со всеми сборками и текстом из CHANGELOG.md.
 name: Сборка
 
 on:
@@ -82,9 +82,30 @@ jobs:
           name: mommyClicker-${{ matrix.name }}-${{ steps.version.outputs.version }}
           path: dist/mommyClicker-${{ matrix.name }}.exe
 
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Зависимости и проверки Linux
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-gi python3-tk python3-pytest gir1.2-gdkpixbuf-2.0 gir1.2-gst-plugins-base-1.0 gstreamer1.0-plugins-base gstreamer1.0-pipewire python3-gst-1.0
+          /usr/bin/python3 -m pytest
+          /usr/bin/python3 -c "import mommyclicker.linux.window"
+      - name: Сборка для Linux
+        run: |
+          /usr/bin/python3 tools/build_linux.py
+          dist/mommyClicker-linux-x64 --help
+          tar -C dist -czf mommyClicker-linux-x64.tar.gz mommyClicker-linux-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mommyClicker-linux-x64
+          path: mommyClicker-linux-x64.tar.gz
+          if-no-files-found: error
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, linux]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -110,6 +131,7 @@ jobs:
 
           - **mommyClicker-win10-11.exe** — для Windows 10 и 11.
           - **mommyClicker-win7-8.exe** — для Windows 7, 8 и 8.1, а также для любой 32-битной Windows.
+          - **mommyClicker-linux-x64.tar.gz** — Linux GNOME с системным Python и PipeWire.
           EOF
 
       - name: Релиз
@@ -117,4 +139,6 @@ jobs:
         with:
           name: mommyClicker ${{ env.VERSION }}
           body_path: release_notes.md
-          files: dist/*.exe
+          files: |
+            dist/*.exe
+            dist/*.tar.gz

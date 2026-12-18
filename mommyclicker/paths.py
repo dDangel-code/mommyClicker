@@ -5,10 +5,13 @@ from __future__ import annotations
 import json
 import logging
 import os
+import sys
 from pathlib import Path
 
 ASSETS = Path(__file__).parent / "assets"
 DATA_DIR = Path(os.environ.get("APPDATA", Path.home())) / "mommyClicker"
+if sys.platform == "linux":
+    DATA_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "mommyClicker"
 SETTINGS_FILE = DATA_DIR / "settings.json"
 
 

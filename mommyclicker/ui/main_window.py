@@ -9,8 +9,10 @@ from __future__ import annotations
 from mommyclicker import __version__
 from mommyclicker.changelog import notes
 from mommyclicker.core.engine import Engine, State, estimate_seconds
-from mommyclicker.core.geometry import MAX_CELLS_WITHOUT_WARNING, change_density, make_grid
+from mommyclicker.core.geometry import MAX_CELLS_WITHOUT_WARNING, make_grid
+from mommyclicker.core.harvest import plan
 from mommyclicker.core.keys import KeyWatcher
+from mommyclicker.core.screen import capture_field
 from mommyclicker.paths import save_settings
 from mommyclicker.ui import (
     bottom_panel,
@@ -23,10 +25,11 @@ from mommyclicker.ui import (
     theme,
     win,
 )
+from mommyclicker.ui.area import WindowsArea
 from mommyclicker.ui.bottom_panel import Info
 from mommyclicker.ui.mini_grid import MiniGrid
-from mommyclicker.ui.points_overlay import DOT, PointsOverlay
-from mommyclicker.ui.select_overlay import SelectOverlay
+from mommyclicker.ui.points_overlay import PointsOverlay
+from mommyclicker.ui.select_overlay import WindowsSelection
 from mommyclicker.ui.theme import px
 from mommyclicker.ui.view import CanvasView
 
@@ -34,16 +37,17 @@ KEYS_POLL_MS = 40
 TICK_MS = 100
 
 HELP = [
-    ("li", "Уменьшите масштаб игры до самого мелкого."),
+    ("li", "Выберите удобный масштаб игры. Попробуйте 70–80 %."),
     (
         "li",
-        "Нажмите «Выбрать грядку» (F9). Отметьте центры клеток в противоположных углах. "
+        "Нажмите «Две точки» (F9). Отметьте центры клеток в противоположных углах. "
         "Для ромба можно выбрать крайнюю левую и крайнюю правую клетки.",
     ),
+    ("li", "Оба клика сразу попадут в игру. При первом сборе они не повторятся."),
     (
         "li",
-        "Если число клеток не совпадает, проверьте форму грядки. "
-        "Изменить число клеток можно кнопками «Меньше клеток» и «Больше клеток».",
+        "Для выделения выберите форму, нажмите «Выделить область» и протяните мышь "
+        "с зажатой левой кнопкой. Esc отменяет выбор.",
     ),
     ("li", "Нажмите F8. Через 3 секунды начнётся обход всех клеток, включая пустые."),
     ("p", "Остановить: клавиша Esc или мышку в левый верхний угол экрана."),
@@ -65,13 +69,17 @@ class MainWindow(CanvasView):
 
         self.settings = settings
         self.engine = Engine()
-        self.keys = KeyWatcher()
         self.points_overlay = PointsOverlay(root, enabled=show_points)
         self.mini = MiniGrid()
-        self.steps = {}
+        self.field = None
         self.grid = None
-        self.selecting = None  # окна выбора грядки, пока они открыты
+        self.selecting = None
+        self.route_points = []
+        self.drawing = False
+        self.marked = False
+        self.approximate = False
         self.modal = False  # открыто окно сообщения — клавиши не трогаем
+        self.before_selection = False
         self.collapsed = False
         self.auto_collapsed = False  # свернулись сами на время сбора
         self.click_through = False
@@ -85,7 +93,11 @@ class MainWindow(CanvasView):
         self.resize()
         root.geometry(self.start_position())
         self.render()
-        root.after(KEYS_POLL_MS, self.poll_keys)
+        self.bind_keys()
+
+    def bind_keys(self):
+        self.keys = KeyWatcher()
+        self.root.after(KEYS_POLL_MS, self.poll_keys)
 
     # --- Окно: размер, место, перетаскивание ---
 
@@ -127,6 +139,9 @@ class MainWindow(CanvasView):
 
     def render(self) -> None:
         self.clear()
+        if self.selecting:
+            strip.draw_selection(self, self.selecting.first is not None, self.drawing)
+            return
         if self.collapsed:
             self.render_bottom()  # полоска целиком перерисовывается как нижний блок
             return
@@ -149,17 +164,23 @@ class MainWindow(CanvasView):
         fade = theme.STEPS_FADE if busy else 1.0
         enabled = not busy
         y = theme.HEADER_HEIGHT + 12
-        y += step_field.draw(self, y, self.grid, self.select_field, fade, enabled) + 8
+        y += (
+            step_field.draw(
+                self, y, self.field, self.select_field, self.diamond, self.set_shape, fade, enabled
+            )
+            + 8
+        )
         y += (
             step_points.draw(
                 self,
                 y,
+                self.field,
                 self.grid,
+                self.diamond,
                 self.mini,
-                self.engine.done if (busy or self.show_result) else 0,
+                self.progress() if (busy or self.show_result) else 0,
                 self.set_shape,
-                lambda: self.change_density(-1),
-                lambda: self.change_density(+1),
+                self.approximate,
                 fade,
                 enabled,
             )
@@ -206,7 +227,9 @@ class MainWindow(CanvasView):
             return Info(
                 "finished", count=self.grid.count, done=e.done, total=e.total, reason=e.stop_reason
             )
-        count = self.grid.count
+        count = len(self.route_points) - (len(set(self.field)) if self.marked else 0)
+        if count <= 0:
+            return Info("marked")
         return Info("ready", count=count, seconds=estimate_seconds(count, self.pause_ms, 1))
 
     def set_collapsed(self, collapsed: bool) -> None:
@@ -224,47 +247,75 @@ class MainWindow(CanvasView):
 
     # --- Грядка и скорость ---
 
-    def select_field(self) -> None:
-        if self.engine.busy or self.selecting or self.modal:
+    def select_field(self, drawing=False) -> None:
+        if self.engine.busy or self.was_busy or self.selecting or self.modal:
             return
         self.points_overlay.hide()
-        self.selecting = SelectOverlay(self.root, self.on_field_selected, self.on_select_cancelled)
+        self.tooltip.hide()
+        self.field = self.grid = None
+        self.show_result = self.marked = False
+        self.drawing = drawing
+        self.before_selection = self.collapsed
+        self.collapsed = True
+        self.resize()
+        self.open_selection()
+        self.render()
+
+    def open_selection(self):
+        if self.drawing:
+            self.selecting = WindowsArea(self)
+            return
+        self.selecting = WindowsSelection(
+            self.root, self.render, self.finish_selection, self.on_select_cancelled
+        )
+
+    def finish_selection(self, first, last):
+        self.marked = not self.drawing
+        self.collapsed = self.before_selection
+        self.on_field_selected(first, last)
+        self.resize()
+
+    def field_frame(self, first, last):
+        return capture_field(make_grid(first, last, 1, diamond=self.diamond).bounds)
 
     def on_field_selected(self, first, last) -> None:
         self.selecting = None
-        self.build_grid(first, last)
+        self.field = first, last
+        self.build_grid()
 
-    def build_grid(self, first, last) -> None:
-        step = self.steps.get(self.diamond)
-        self.update_grid(make_grid(first, last, step, diamond=self.diamond))
+    def build_grid(self) -> None:
+        self.points_overlay.hide()
+        first, last = self.field
+        frame = self.field_frame(first, last) if first != last else None
+        grid, self.approximate = plan(frame, first, last, self.diamond)
+        self.update_grid(grid)
+
+    def route(self, grid):
+        return grid.points()
 
     def update_grid(self, grid) -> None:
         self.show_result = False
         self.grid = grid
-        self.points_overlay.show(grid)
+        self.route_points = self.route(grid) if grid else []
+        if grid:
+            self.points_overlay.show(grid)
         self.render()
 
     def on_select_cancelled(self) -> None:
         self.selecting = None
-        if self.grid and not self.show_result:
-            self.points_overlay.show(self.grid)
+        self.collapsed = self.before_selection
+        self.resize()
+        self.render()
 
     def set_shape(self, diamond: bool) -> None:
-        if self.grid is None or self.engine.busy or self.selecting or self.diamond == diamond:
+        if self.engine.busy or self.selecting or self.diamond == diamond:
             return
         self.diamond = diamond
         self.save(diamond=diamond)
-        self.build_grid(self.grid.first, self.grid.last)
-
-    def change_density(self, delta: int) -> None:
-        if self.grid is None or self.engine.busy or self.selecting:
-            return
-        grid = change_density(self.grid, delta)
-        if grid.count != self.grid.count:
-            # Не переносим на следующее поле шаг меньше диаметра точки.
-            if grid.step is not None and grid.step >= DOT:
-                self.steps[self.diamond] = grid.step
-            self.update_grid(grid)
+        if self.field:
+            self.build_grid()
+        else:
+            self.render()
 
     def set_pause(self, ms: int) -> None:
         self.pause_ms = ms
@@ -276,7 +327,7 @@ class MainWindow(CanvasView):
     def start(self) -> None:
         if self.grid is None or self.engine.busy or self.selecting or self.modal:
             return
-        count = self.grid.count
+        count = len(self.route_points)
         if count > MAX_CELLS_WITHOUT_WARNING:
             answer = self.ask(
                 "Очень большая грядка",
@@ -286,8 +337,22 @@ class MainWindow(CanvasView):
             if not answer:
                 return
 
+        points = self.route_points
+        if self.marked:
+            points = [p for p in points if p not in self.field]
+            if not points or count <= 2:
+                return
         self.points_overlay.hide()
         self.tooltip.hide()
+        if not points or not self.prepare_start(points):
+            return
+        self.marked = False
+        self.engine.start(points, self.pause_ms, 1)
+        self.was_busy = True
+        self.render()
+        self.root.after(TICK_MS, self.tick)
+
+    def prepare_start(self, points):
         if self.overlaps_grid():
             self.auto_collapsed = True
             self.collapsed = True
@@ -295,10 +360,7 @@ class MainWindow(CanvasView):
             if self.overlaps_grid():
                 self.set_click_through(True)
 
-        self.engine.start(self.grid.points(), self.pause_ms, 1)
-        self.was_busy = True
-        self.render()
-        self.root.after(TICK_MS, self.tick)
+        return True
 
     def stop(self) -> None:
         self.engine.stop("остановлено")
@@ -314,11 +376,16 @@ class MainWindow(CanvasView):
             right + margin < x1 or left - margin > x2 or bottom + margin < y1 or top - margin > y2
         )
 
+    def progress(self):
+        if self.grid and self.engine.done == self.engine.total:
+            return self.grid.count
+        return self.engine.done
+
     def tick(self) -> None:
         if self.engine.busy:
             if self.bottom_info().key() != self.last_bottom:
                 self.render_bottom()
-                self.mini.update(self.engine.done)
+                self.mini.update(self.progress())
             self.root.after(TICK_MS, self.tick)
         elif self.was_busy:
             self.on_finished()
@@ -340,6 +407,13 @@ class MainWindow(CanvasView):
             self.on_key(key)
         self.root.after(KEYS_POLL_MS, self.poll_keys)
 
+    def clear_field(self):
+        self.points_overlay.hide()
+        self.field = self.grid = None
+        self.route_points = []
+        self.show_result = self.marked = False
+        self.render()
+
     def on_key(self, key: str) -> None:
         if self.modal:
             return
@@ -348,8 +422,8 @@ class MainWindow(CanvasView):
                 self.selecting.cancel()
             elif self.engine.busy:
                 self.engine.stop("остановлено клавишей Esc")
-            else:
-                self.points_overlay.hide()
+            elif self.grid and not self.was_busy:
+                self.clear_field()
         elif key == "f9":
             self.select_field()
         elif key == "f8":

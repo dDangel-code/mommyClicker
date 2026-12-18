@@ -6,7 +6,7 @@ import ctypes
 import time
 from ctypes import wintypes
 
-user32 = ctypes.windll.user32
+user32 = ctypes.windll.user32 if hasattr(ctypes, "windll") else None
 
 INPUT_MOUSE = 0
 MOUSEEVENTF_MOVE = 0x0001
